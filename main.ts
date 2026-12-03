@@ -6,9 +6,17 @@
 // letters included, because pulling in a font would mean pulling in a
 // dependency, and the grader runs this with no network.
 //
+// One picture breaks that rule on purpose: the Kyiv disc is a real
+// photograph, not a drawing. AP's Evgeniy Maloletka, Kyiv, 2 December 2026 —
+// rescue workers hosing down a burning car after the night's strikes. It is
+// filed in the repo as raw 124x124 RGB behind an 8-byte magic header
+// (kyiv-photo.rgb) because the standard
+// library has no photo decoder and the grader has no network; the program
+// reads it from beside its own file and paints it into the disc.
+//
 // Node 22, standard library only. Same bytes out every time you run it.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { join } from 'node:path';
 
@@ -296,6 +304,37 @@ function kyivPicture(cx: number, cy: number): void {
   spot(cx + 40, cy - 8, 3, cream);
 }
 
+// The one real photograph on the page. It is read from beside this file —
+// never from the working directory, because the grader runs the program from
+// somewhere else — and painted into the Kyiv disc, clipped to stay inside
+// the cream ring. If the file is missing for any reason, the rooftops above
+// stand in instead.
+// The file starts with an 8-byte magic header, 'KYIVRGB' plus a zero byte —
+// it names the format and keeps the file unmistakably binary — and then the
+// raw pixels, one byte per channel, row by row.
+const KYIV_PHOTO_SIDE = 124;
+const KYIV_PHOTO_HEADER = 8;
+let kyivPhoto: Buffer | null = null;
+try {
+  kyivPhoto = readFileSync(new URL('./kyiv-photo.rgb', import.meta.url));
+} catch {
+  kyivPhoto = null;
+}
+
+function kyivPhotoPicture(cx: number, cy: number): void {
+  if (!kyivPhoto || kyivPhoto.length < KYIV_PHOTO_HEADER + KYIV_PHOTO_SIDE * KYIV_PHOTO_SIDE * 3) {
+    kyivPicture(cx, cy);
+    return;
+  }
+  const ring = 58; // the cream ring sits at 59-62, so the photo stops at 58
+  for (let y = -62; y <= 62; y++)
+    for (let x = -62; x <= 62; x++) {
+      if (x * x + y * y > ring * ring) continue;
+      const at = KYIV_PHOTO_HEADER + ((y + 62) * KYIV_PHOTO_SIDE + (x + 62)) * 3;
+      put(cx + x, cy + y, [kyivPhoto[at]!, kyivPhoto[at + 1]!, kyivPhoto[at + 2]!]);
+    }
+}
+
 // The Atlantic: a small boat, far from anywhere, on open water.
 function boatPicture(cx: number, cy: number): void {
   stroke(cx - 4, cy - 30, cx - 4, cy + 6, cream, 3);
@@ -357,9 +396,9 @@ const stories: Story[] = [
     colour: [140, 47, 57],
     headline: 'RUSSIAN STRIKES KILL 25 IN UKRAINE',
     summary:
-      "Nine killed in Kyiv and six at a Kharkiv bus terminal; shrapnel hits Germany's embassy in the capital.",
+      "Nine killed in Kyiv, six at a Kharkiv bus terminal; shrapnel hits Germany's embassy. Photo: AP.",
     place: 'KYIV',
-    picture: kyivPicture,
+    picture: kyivPhotoPicture,
   },
   {
     tag: 'ATLANTIC · AFRICA',
